@@ -512,6 +512,7 @@ const Cloud=(function(){
     active:()=>!!login,
     configured:()=>!!server,
     user:()=>login,
+    ki:()=>login&&server?call(login.s,Object.assign(base(),{action:'ki'})):Promise.resolve(null),   // KI-Rückmeldung zu Heft-Fotos
     gruppe:()=>gruppe,
     partnerNamen:()=>others().map(m=>m.name),
     renderGroup,
@@ -544,6 +545,69 @@ let DIRTY = false;
 let TRAIN = {saved:false, erased:false};
 const QREG = {};          // id -> {session, kind, api}
 const ORDER = [];         // question ids in order
+
+function kiBereit() { return !!(typeof Cloud !== 'undefined' && Cloud.ki && Cloud.active() && Cloud.configured()); }
+function kiHolen() { return Cloud.ki(); }
+const KI_HEFT = k => true;   // nur Heft-Fotos bekommen eine KI-Rückmeldung (nie Versuchsfotos)
+
+/* ---- KI-Rückmeldung zu Heft-Fotos (Gemini über die Online-Auswertung der Lehrkraft) ----
+   Fragt den Server mit {action:'ki'}. Kennt ein (älterer) Server das nicht, bleibt das Feld einfach unsichtbar. */
+const KI = { aus: false, items: {}, wartet: {}, timer: null, bis: 0 };
+function kiZeit(s) { const m = String(s || '').match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/); return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime() : 0; }
+function kiZustand(key) {
+  const it = KI.items[key], w = KI.wartet[key];
+  if (w && (!it || it.status === 'pruefung' || kiZeit(it.zeit) < w - 60000)) {
+    return Date.now() - w > 20 * 60000 ? { s: 'lehrkraft' } : { s: 'pruefung' };
+  }
+  return it ? { s: it.status, g: it.gesamt, t: it.text } : null;
+}
+function kiMalen(d) {
+  if (KI.aus) { d.hidden = true; return; }
+  const z = kiZustand(d.dataset.key);
+  if (!z) { d.hidden = true; return; }
+  const esc2 = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const icon = { gut: '✅ Gut gemacht!', teilweise: '🟡 Schon gut – aber noch nicht ganz fertig.', nachbessern: '🔁 Bitte nachbessern.' };
+  let h;
+  if (z.s === 'pruefung') h = '⏳ <b>Dein Foto wird geprüft …</b> Das dauert ein paar Minuten. Du kannst inzwischen weiterarbeiten.';
+  else if (z.s === 'person') h = '📷 Bitte fotografiere <b>nur dein Heft</b> – ohne Personen im Bild.';
+  else if (z.s === 'fertig') h = '<b>' + (icon[z.g] || '') + '</b> ' + esc2(z.t);
+  else h = '👩‍🏫 Deine Lehrkraft schaut sich dein Foto an.';
+  d.hidden = false;
+  d.innerHTML = '<div style="font-size:.8rem;opacity:.75;margin-bottom:.2rem">🤖 Automatische Rückmeldung <span style="opacity:.8">(deine Lehrkraft schaut auch noch drauf · automatic feedback)</span></div>' + h;
+}
+function kiBox(key) {
+  const d = document.createElement('div');
+  d.className = 'kifb'; d.dataset.key = key; d.hidden = true;
+  d.style.cssText = 'background:#EEF4FF;border-left:4px solid #2F6FD0;border-radius:10px;padding:.6rem .8rem;font-size:.95rem;line-height:1.4;color:#1E2A4A';
+  kiMalen(d);
+  return d;
+}
+function kiAlleMalen() { document.querySelectorAll('.kifb').forEach(kiMalen); }
+function kiNoetig() { return Object.keys(KI.wartet).some(k => { const z = kiZustand(k); return z && z.s === 'pruefung'; }) ||
+  Object.keys(KI.items).some(k => KI.items[k].status === 'pruefung'); }
+async function kiLaden() {
+  if (KI.aus || !kiBereit()) return;
+  let r = null;
+  try { r = await kiHolen(); } catch (e) { return; }                 // offline → später nochmal
+  if (!r) return;
+  if (!r.ok) { if (r.err === 'aktion') { KI.aus = true; kiStop(); kiAlleMalen(); } return; }   // Server ohne KI-Funktion
+  KI.items = {};
+  (r.items || []).forEach(x => { KI.items[x.key] = x; });
+  kiAlleMalen();
+  if (!kiNoetig() || Date.now() > KI.bis) kiStop();
+}
+function kiStop() { if (KI.timer) { clearInterval(KI.timer); KI.timer = null; } }
+function kiStart(key) {
+  if (KI.aus) return;
+  KI.wartet[key] = Date.now(); KI.bis = Date.now() + 25 * 60000;
+  kiAlleMalen();
+  if (!KI.timer) KI.timer = setInterval(kiLaden, 30000);
+}
+setTimeout(function kiInit() {
+  if (!kiBereit()) { setTimeout(kiInit, 5000); return; }
+  KI.bis = Date.now() + 25 * 60000;
+  kiLaden().then(() => { if (kiNoetig() && !KI.timer) KI.timer = setInterval(kiLaden, 30000); });
+}, 3000);
 
 function freshState(){ return {v:1, name:'', solved:{}, wrong:{}, revealed:{}, photos:{}, tests:{}, tans:{}, qt:{}, away:{n:0,sec:0,log:[]}, created:new Date().toISOString(), updated:null}; }
 function photosMeta(keepPending){ const o={}; for(const k in (STATE.photos||{})){ const p=STATE.photos[k]; o[k] = (keepPending && p.src && !p.fid) ? {src:p.src,w:p.w,h:p.h,t:p.t} : {fid:p.fid,w:p.w,h:p.h,t:p.t}; } return o; }
@@ -1301,6 +1365,7 @@ function heftWidget(def){
     <div class="hfoto"><label class="bigbtn"><span class="hlab">📷 Foto aufnehmen</span><input type="file" accept="image/*" capture="environment" hidden></label><span class="hstat"></span></div>
     <div class="fmore">Steht dein Merksatz auf <b>mehreren Seiten</b>? Fotografiere jede Seite einzeln mit <b>➕ Weitere Seite</b>. Alle Fotos bleiben gespeichert. <span class="en">(one photo per page – all photos are kept)</span></div>`;
   const inp=$('input',el), st=$('.hstat',el), box=$('.fpages',el), lab=$('.hlab',el), star=$('.qstar',el);
+  if(KI_HEFT(def.foto)) el.appendChild(kiBox(def.foto));
   const MAXP=8, pk=n=>n===1?def.foto:def.foto+'-'+n;          // Seite 1 = MS1, Seite 2 = MS1-2, …
   const pages=()=>{ const o=[]; for(let n=1;n<=MAXP;n++){ if(STATE.photos[pk(n)]) o.push(n); else if(n>1) break; } return o; };
   let target=0;                                                // 0 = neue Seite, sonst diese Seite ersetzen
@@ -1313,6 +1378,7 @@ function heftWidget(def){
       const ps=pages(), n=target||(ps.length?ps[ps.length-1]+1:1);
       if(n>MAXP){ toast('Höchstens '+MAXP+' Seiten.'); api.refresh(); return; }
       STATE.photos[pk(n)]={src:r.src,w:r.w,h:r.h,t:Date.now()};
+      if(KI_HEFT(def.foto)) kiStart(def.foto);
       if(!STATE.solved[def.id]) awardStar(def.id, star); else changed(false);
       toast(target?`📷 Seite ${n} ersetzt.`:n>1?`📷 Seite ${n} gespeichert. Die anderen Seiten bleiben erhalten.`:'📷 Foto gespeichert. Es wird jetzt an deine Lehrkraft gesendet.');
       api.refresh();
