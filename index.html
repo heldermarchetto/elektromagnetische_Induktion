@@ -233,6 +233,14 @@ details summary{cursor:pointer}
 .heft .hstat{font-weight:600;color:var(--muted)}
 .heft.done .hstat{color:var(--green)}
 .heft .himg{display:none;max-width:100%;max-height:320px;border-radius:10px;margin-top:10px;border:1px solid var(--line)}
+.fpages{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.fpage{width:150px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center}
+.fpage .fpn{font-weight:700;font-size:.9rem}
+.fpage .fimg2{width:100%;height:150px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block;margin:4px 0}
+.fpage .fnoimg{height:150px;display:flex;align-items:center;justify-content:center;font-size:2rem;color:#bbb}
+.fpage .fps{font-size:.8rem;color:var(--muted)}
+.fpage .frepl{margin-top:4px;border:1px solid var(--line);background:#f4f6fb;border-radius:8px;padding:4px 8px;font-size:.85rem;cursor:pointer}
+.heft .fmore{font-size:.9rem;color:var(--muted);margin-top:6px}
 
 .testbox{border:3px solid #d64545;border-radius:14px;padding:14px 16px;margin:14px 0;background:#fffafa}
 .testbox.done{border-color:var(--green);background:#f6fcf8}
@@ -1289,31 +1297,53 @@ function heftWidget(def){
     ${def.src?`<div class="small" style="margin:-4px 0 8px">${def.src}</div>`:''}
     <ol class="hsteps"><li><b>Schreibe</b> den Merksatz <b>sauber</b> in dein Heft: Überschrift „Elektromagnetische Induktion“, Datum, ordentliche Schrift.</li>
     <li><b>Fotografiere</b> den Merksatz in deinem Heft: Heft flach, iPad gerade darüber, gutes Licht. Das Foto geht direkt an deine Lehrkraft.</li></ol>
+    <div class="fpages"></div>
     <div class="hfoto"><label class="bigbtn"><span class="hlab">📷 Foto aufnehmen</span><input type="file" accept="image/*" capture="environment" hidden></label><span class="hstat"></span></div>
-    <img class="himg" alt="Dein Foto">`;
-  const inp=$('input',el), st=$('.hstat',el), img=$('.himg',el), lab=$('.hlab',el), star=$('.qstar',el);
+    <div class="fmore">Steht dein Merksatz auf <b>mehreren Seiten</b>? Fotografiere jede Seite einzeln mit <b>➕ Weitere Seite</b>. Alle Fotos bleiben gespeichert. <span class="en">(one photo per page – all photos are kept)</span></div>`;
+  const inp=$('input',el), st=$('.hstat',el), box=$('.fpages',el), lab=$('.hlab',el), star=$('.qstar',el);
+  const MAXP=8, pk=n=>n===1?def.foto:def.foto+'-'+n;          // Seite 1 = MS1, Seite 2 = MS1-2, …
+  const pages=()=>{ const o=[]; for(let n=1;n<=MAXP;n++){ if(STATE.photos[pk(n)]) o.push(n); else if(n>1) break; } return o; };
+  let target=0;                                                // 0 = neue Seite, sonst diese Seite ersetzen
+  inp.addEventListener('click',()=>{ if(!inp._repl) target=0; inp._repl=false; });
   inp.addEventListener('change', async ()=>{
-    const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
+    const f=inp.files&&inp.files[0]; inp.value=''; if(!f){ target=0; return; }
     st.textContent='⏳ Foto wird vorbereitet …';
     try{
       const r=await compressImg(f);
-      STATE.photos[def.foto]={src:r.src,w:r.w,h:r.h,t:Date.now()};
+      const ps=pages(), n=target||(ps.length?ps[ps.length-1]+1:1);
+      if(n>MAXP){ toast('Höchstens '+MAXP+' Seiten.'); api.refresh(); return; }
+      STATE.photos[pk(n)]={src:r.src,w:r.w,h:r.h,t:Date.now()};
       if(!STATE.solved[def.id]) awardStar(def.id, star); else changed(false);
-      toast('📷 Foto gespeichert. Es wird jetzt an deine Lehrkraft gesendet.');
+      toast(target?`📷 Seite ${n} ersetzt.`:n>1?`📷 Seite ${n} gespeichert. Die anderen Seiten bleiben erhalten.`:'📷 Foto gespeichert. Es wird jetzt an deine Lehrkraft gesendet.');
       api.refresh();
     }catch(e){ st.textContent='❌ Das Foto konnte nicht gelesen werden. Versuche es noch einmal.'; }
+    target=0;
   });
   const api={ refresh(){
-    const ph=STATE.photos[def.foto], ok=!!STATE.solved[def.id];
-    el.classList.toggle('done', !!ph);
+    const ps=pages(), any=ps.length>0, ok=!!STATE.solved[def.id];
+    el.classList.toggle('done', any);
     star.style.filter=ok?'none':'grayscale(1)'; star.style.opacity=ok?1:.35;
-    if(ph&&ph.src){ img.src=ph.src; img.style.display='block'; } else { img.removeAttribute('src'); img.style.display='none'; }
-    lab.textContent = ph ? '📷 Neues Foto (ersetzen)' : '📷 Foto aufnehmen';
-    st.innerHTML = !ph ? (ok ? '<span class="errmsg">📷 Foto fehlt noch – bitte fotografiere den Merksatz.</span>' : 'Noch kein Foto.')
-      : !CLOUD_ON ? '✅ Foto gespeichert (nur auf diesem Gerät).'
-      : ph.fid ? '✅ Foto ist bei deiner Lehrkraft angekommen (Google Drive).'
-      : ph.src ? '⏳ Foto wird hochgeladen … Lass die Seite offen.'
-      : '⚠️ Das Foto ist nicht angekommen. Bitte mache es noch einmal.';
+    box.innerHTML='';
+    ps.forEach(n=>{
+      const ph=STATE.photos[pk(n)], c=h('div',{class:'fpage'});
+      c.innerHTML=`<div class="fpn">Seite ${n}</div>`+(ph.src?`<img class="fimg2" alt="Seite ${n}">`:`<div class="fnoimg">📷</div>`)
+        +`<div class="fps">${!CLOUD_ON?'💾 auf dem Gerät':ph.fid?'✅ angekommen':ph.src?'⏳ wird gesendet':'⚠️ fehlt'}</div><button type="button" class="frepl">🔄 ersetzen</button>`;
+      if(ph.src){ const im=$('img',c); im.src=ph.src; im.onclick=()=>window.open().document.write('<img src="'+ph.src+'" style="max-width:100%">'); }
+      $('.frepl',c).onclick=()=>{ target=n; inp._repl=true; inp.click(); };
+      box.appendChild(c);
+    });
+    const full=ps.length>=MAXP;
+    lab.textContent=!any?'📷 Foto aufnehmen':full?'✅ '+MAXP+' Seiten':'➕ Weitere Seite fotografieren';
+    $('.bigbtn',el).style.display=full?'none':'';
+    const fehlt=ps.filter(n=>{const p=STATE.photos[pk(n)]; return !p.fid&&!p.src;}).length,
+          offen=ps.filter(n=>{const p=STATE.photos[pk(n)]; return p.src&&!p.fid;}).length;
+    st.innerHTML=!any?(ok?'<span class="errmsg">📷 Foto fehlt noch – bitte fotografiere den Merksatz.</span>':'Noch kein Foto.')
+      :(ps.length>1?`<b>${ps.length} Seiten</b> · `:'')
+      +(!CLOUD_ON?'✅ gespeichert (nur auf diesem Gerät).'
+      :fehlt?'⚠️ Ein Foto ist nicht angekommen. Bitte ersetze es.'
+      :offen?'⏳ Wird hochgeladen … Lass die Seite offen.'
+      :'✅ Bei deiner Lehrkraft angekommen (Google Drive).');
+    $('.fmore',el).style.display=any&&!full?'':'none';
   } };
   PHOTO_REFRESH.push(api.refresh);
   return {el,api};
