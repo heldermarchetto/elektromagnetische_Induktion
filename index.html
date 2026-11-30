@@ -276,6 +276,8 @@ ul.tcheck{list-style:none;padding-left:4px}
 <body>
 <noscript>Bitte öffne diese Seite in einem Browser (Safari, Chrome, Edge) mit JavaScript.</noscript>
 <script>
+function zahlNorm(s){ s=String(s==null?'':s); try{ s=s.normalize('NFKC'); }catch(e){} return s.replace(/[、，﹐،٫]/g,',').replace(/[。．﹒]/g,'.').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').replace(/[−–—﹣－‐‑]/g,'-'); }  /* breite Zeichen von chinesischen Tastaturen (z. B. „，“) in normale umwandeln */
+
 /* =====================================================================
    Engine: state, stars, wrong answers, save / load, question widgets
    ===================================================================== */
@@ -1259,7 +1261,7 @@ function mcWidget(def, sess){
 }
 
 /* numeric answer */
-function parseNum(s){ if(s==null) return NaN; s=String(s).trim().replace(/\s/g,'').replace(/·10\^?/,'e').replace(',', '.'); const m=s.match(/-?\d*\.?\d+(e[-+]?\d+)?/i); return m? parseFloat(m[0]) : NaN; }
+function parseNum(s){ if(s==null) return NaN; s=zahlNorm(s).trim().replace(/\s/g,'').replace(/·10\^?/,'e').replace(',', '.'); const m=s.match(/-?\d*\.?\d+(e[-+]?\d+)?/i); return m? parseFloat(m[0]) : NaN; }
 function numWidget(def, sess){
   const el=qShell(def, sess); const body=$('.qbody',el);
   const row=h('div',{class:'numrow'});
