@@ -271,10 +271,70 @@ ul.tcheck{list-style:none;padding-left:4px}
 .trev .rvt{margin-left:auto;font-size:.78rem;color:#5b6577}
 .trev .rvt.warn{color:#b45309}.trev .rvt.over{color:#b91c1c}
 .trev .tip{margin-top:5px;background:#fff8e1;border-radius:8px;padding:5px 10px}
+body.lk-mode .testbox .titems{display:block!important}
 </style>
 </head>
 <body>
 <noscript>Bitte öffne diese Seite in einem Browser (Safari, Chrome, Edge) mit JavaScript.</noscript>
+
+<script>
+/* =====================================================================
+   👩‍🏫 LEHRKRAFT-MODUS: Wer mit einem Zugang der Klasse „LK“ angemeldet ist,
+   – bekommt keine 👀-Warnung beim Verlassen der Seite (und es wird nichts gezählt),
+   – kann alle Teile der Seite öffnen (auch Tests und gesperrte Schritte),
+   – sieht bei jeder Aufgabe die richtige Lösung (lila Kasten).
+   ===================================================================== */
+const LK = (function () {
+  const RE = /(^|[^a-z0-9])lk([^a-z0-9]|$)/i;
+  let on = false, wrapped = false;
+  const items = [];
+  const escH = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function wrapAway() {
+    if (wrapped) return; wrapped = true;
+    ['awayStart', 'awayEnd', 'awayAlarm'].forEach(n => {
+      try { const f = window[n]; if (typeof f === 'function') window[n] = function () { if (on) return; return f.apply(this, arguments); }; } catch (e) { }
+    });
+  }
+  function paintOne(x) {
+    let d = null; for (const c of x.el.children) if (c.classList && c.classList.contains('lksol')) d = c;
+    if (!on) { if (d) d.remove(); return; }
+    let t = ''; try { t = x.txt(); } catch (e) { t = ''; }
+    if (t == null || t === '') { if (d) d.remove(); return; }
+    if (!d) { d = document.createElement('div'); d.className = 'lksol'; x.el.appendChild(d); }
+    d.innerHTML = '👩‍🏫 <b>Lösung:</b> ' + (x.html ? t : escH(t));
+  }
+  function paint() { for (let i = items.length - 1; i >= 0; i--) { if (!items[i].el.isConnected) { items.splice(i, 1); continue; } paintOne(items[i]); } }
+  /** el: Element der Aufgabe · txt(): Lösungstext · html: true, wenn txt() HTML liefert */
+  function reg(el, txt, html) { if (!el) return; const x = { el, txt, html: !!html }; items.push(x); if (on) paintOne(x); }
+  function banner() {
+    let b = document.getElementById('lkBanner');
+    if (!on) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'lkBanner'; b.title = 'Lehrkraft-Modus: Lösungen sichtbar · alles freigeschaltet · keine 👀-Meldung'; b.textContent = '👩‍🏫 Lehrkraft-Modus'; b.onclick = () => b.classList.toggle('lk-open'); document.body.appendChild(b); }
+  }
+  function check() {
+    wrapAway();
+    let u = null; try { u = (typeof Cloud !== 'undefined' && Cloud.active && Cloud.active()) ? Cloud.user() : null; } catch (e) { }
+    const v = !!(u && RE.test(String(u.klasse || '')));
+    if (v === on) return;
+    on = v; document.body.classList.toggle('lk-mode', on); banner();
+    try { const ao = document.getElementById('awayOv'); if (on && ao) ao.remove(); } catch (e) { }
+    try { if (typeof window.LK_ON_CHANGE === 'function') window.LK_ON_CHANGE(on); } catch (e) { }
+    paint();
+  }
+  function boot() {
+    const st = document.createElement('style');
+    st.textContent = `.lksol{margin:8px 0 2px;background:#f3e8ff;border:2px dashed #7c3aed;border-radius:10px;padding:6px 10px;color:#4c1d95;font-size:.95em;line-height:1.45}
+#lkBanner{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:8600;background:#7c3aed;color:#fff;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;font-family:inherit}
+#lkBanner.lk-open::after{content:' · Lösungen sichtbar · alles frei · keine 👀-Meldung'}
+@media print{.lksol,#lkBanner{display:none!important}}`;
+    document.head.appendChild(st);
+    check(); setInterval(check, 1000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
+  return { on: () => on, reg, paint, check };
+})();
+
+</script>
 <script>
 function zahlNorm(s){ s=String(s==null?'':s); try{ s=s.normalize('NFKC'); }catch(e){} return s.replace(/[、，﹐،٫]/g,',').replace(/[。．﹒]/g,'.').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').replace(/[−–—﹣－‐‑]/g,'-'); }  /* breite Zeichen von chinesischen Tastaturen (z. B. „，“) in normale umwandeln */
 
@@ -1180,6 +1240,7 @@ function setWrongTag(el,id){ const n=STATE.wrong[id]||0; $('.wrongtag',el).textC
 
 function wireCommon(el, def, api){
   const id=def.id;
+  LK.reg(el, ()=> api.rightText ? api.rightText() : '');
   const fb=$('.feedback',el), rv=$('.reveal',el), hint=$('.hint',el), btn=$('.check',el);
   ['pointerdown','focusin','input','change'].forEach(ev=>el.addEventListener(ev,()=>QT.touch(id)));
   btn.onclick = ()=>{
@@ -1869,7 +1930,7 @@ const S1 = [
    <li>An den Enden ändert sich B schnell. Dort braucht man kleine Schritte (mm-Schritte).</li></ul></div>`},
  {t:'mc', id:'s1-b1', q:'Wo ist B entlang der Achse am größten?', opts:['In der Mitte der Spule.','Am Ende der Spule.','Weit außerhalb der Spule.','Überall gleich, auch außerhalb.'], a:0, explain:'In der Mitte ist das Feld am stärksten. Innen ist es fast konstant.'},
  {t:'num', id:'s1-b2', q:'In der Mitte der Spule misst Gruppe B 4,8 mT. Etwa wie groß ist B am Ende der Spule?', a:2.4, unit:'mT', show:'2,4', tol:0.1, hint:'Am Ende ist das Feld etwa halb so groß.', explain:'Am Spulenende ist B etwa die Hälfte: 4,8 mT : 2 = 2,4 mT.'},
- {t:'mc', id:'s1-b3', q:'Wo lohnen sich Millimeter-Schritte am meisten?', opts:['An den Enden der Spule – dort ändert sich B schnell.','In der Mitte – dort ist B am größten.','Weit weg von der Spule.'], a:0, explain:'Wo sich B schnell ändert (an den Enden), braucht man kleine Schritte. In der Mitte reichen große Schritte, weil B fast konstant ist.'},
+ {t:'mc', id:'s1-b3', q:'Wo lohnen sich Millimeter-Schritte am meisten?', opts:['An den Enden der Spule – dort ändert sich B schnell.','In der Mitte der Spule – dort ist B am größten.','Weit weg von der Spule – dort stört das Feld nicht.'], a:0, explain:'Wo sich B schnell ändert (an den Enden), braucht man kleine Schritte. In der Mitte reichen große Schritte, weil B fast konstant ist.'},
 
  {t:'h3', text:'Gruppe C: Wie ändert sich B senkrecht zur Achse?'},
  {t:'html', html:`<div class="card">
@@ -1878,7 +1939,7 @@ const S1 = [
    <li>An der Wicklung wechselt das <b>Vorzeichen</b>.</li>
    <li>Außerhalb ist B <b>klein</b> und zeigt in die <b>andere Richtung</b> (negativ). Die Feldlinien schließen sich außen.</li></ul></div>`},
  {t:'cloze', id:'s1-c1', q:'Ergänze die Sätze zu Gruppe C.', lines:['In der Spule ist das Magnetfeld überall {*fast gleich groß|an der Achse null|an der Wicklung doppelt so groß}.','Außerhalb der Spule ist das Magnetfeld {*klein und negativ|groß und positiv|genau null}.','Ein Feld, das überall gleich ist, heißt {*homogen|proportional|senkrecht}.'], explain:'Innen: homogen. Außen: klein und mit anderem Vorzeichen.'},
- {t:'mc', id:'s1-c2', q:'Anwendung: Im Krankenhaus gibt es den MRT (magnetic resonance imaging). Der Patient liegt <b>in</b> einer großen Spule. Warum ist das gut?', opts:['In der Spule ist das Feld stark und homogen (überall gleich).','Außerhalb der Spule ist das Feld am stärksten.','In der Spule gibt es kein Magnetfeld.'], a:0,
+ {t:'mc', id:'s1-c2', q:'Anwendung: Im Krankenhaus gibt es den MRT (magnetic resonance imaging). Der Patient liegt <b>in</b> einer großen Spule. Warum ist das gut?', opts:['In der Spule ist das Feld stark und homogen (überall gleich).','Außerhalb der Spule ist das Feld am stärksten und gleichmäßig.','In der Spule gibt es kein Magnetfeld, nur außen herum.'], a:0,
    explain:'Innen ist das Feld stark und fast überall gleich. Das braucht man für gute Bilder.'},
 
  {t:'h2', text:'1.5 Die Formel für eine lange Spule', id:'s1-f'},
@@ -1986,7 +2047,7 @@ const S2 = [
    'Der größte Wert von B ist {3 mT|*5 mT|10 mT}.',
    'Zwischen 2 s und 5 s {ändert sich B|*ändert sich B nicht}.'], explain:'B nimmt von 1 mT auf 5 mT zu. Danach bleibt es 3 Sekunden lang konstant bei 5 mT.'},
  {t:'mc', id:'s2-b5', q:'Welcher Satz beschreibt diesen Graphen richtig?<br>'+graph({x:[0,8,1],y:[0,5,1],xl:'t in s',yl:'B in mT',w:380,h:210,pts:G4}),
-   opts:['Der Graph ist zuerst konstant, dann fallend, dann wieder konstant.','Der Graph ist zuerst steigend, dann konstant.','Der Graph ist immer fallend.','Der Graph ist zuerst fallend, dann steigend.'], a:0,
+   opts:['Der Graph ist zuerst konstant, dann fallend, dann wieder konstant.','Der Graph ist zuerst steigend, dann wieder konstant.','Der Graph ist die ganze Zeit gleichmäßig fallend.','Der Graph ist zuerst fallend, dann steigend.'], a:0,
    explain:'0–3 s: konstant (4 mT). 3–5 s: fallend. 5–8 s: konstant (0 mT).'},
 
  {t:'h2', text:'2.3 Steil oder flach? Die Änderungsrate', id:'s2-s'},
@@ -2024,7 +2085,7 @@ const S2 = [
  {t:'mc', id:'s2-p1', q:'Welcher Graph zeigt: „B ist proportional zu I“?', graphs:true,
    opts:[mini([[0,0],[4,3.6]]), mini([[0,1.2],[4,3.8]]), mini(null,{fn:x=>0.22*x*x}), mini([[0,2],[4,2]])], a:0,
    explain:'Nur die Gerade durch den Ursprung zeigt Proportionalität. Die zweite Gerade beginnt nicht bei 0.'},
- {t:'mc', id:'s2-p2', q:'Eine Gruppe misst B gegen I. Der Graph ist eine Gerade, aber er beginnt bei B = 0,05 mT (nicht bei 0). Was ist der wahrscheinliche Grund?', opts:['Sie haben keinen Nullabgleich gemacht (z. B. Erdmagnetfeld).','B ist nicht proportional zu I.','Die Spule ist zu lang.'], a:0,
+ {t:'mc', id:'s2-p2', q:'Eine Gruppe misst B gegen I. Der Graph ist eine Gerade, aber er beginnt bei B = 0,05 mT (nicht bei 0). Was ist der wahrscheinliche Grund?', opts:['Sie haben keinen Nullabgleich gemacht (z. B. Erdmagnetfeld).','B ist bei dieser Spule nicht proportional zu I.','Die Spule ist für diese Messung viel zu lang.'], a:0,
    explain:'Das Teslameter zeigt auch ohne Strom etwas an (Erdfeld, Eisen). Nach dem Nullabgleich geht die Gerade durch den Ursprung.'},
 
  {t:'h2', text:'2.6 Wörter-Test', id:'s2-wt'},
@@ -2123,7 +2184,7 @@ const S3 = [
   <p>Faraday versteht: Ein <b>konstantes</b> Magnetfeld erzeugt keinen Strom. Nur wenn sich das Magnetfeld <b>ändert</b>, gibt es Strom. Wenige Wochen später schiebt er einen Stabmagneten in eine Spule hinein und wieder heraus – und misst wieder Strom. Dann baut er den ersten <b>Generator</b>: eine Kupferscheibe, die sich zwischen den Polen eines Magneten dreht.</p>
   <p>Eine bekannte Geschichte (vielleicht nur eine <b>Legende</b>): Ein Politiker fragt Faraday: „Wozu ist das nützlich?“ Faraday antwortet: „Eines Tages, Sir, werden Sie darauf Steuern verlangen.“</p>
   <p>Heute erzeugen Generatoren den größten Teil der elektrischen Energie auf der Welt.</p></div>`},
- {t:'mc', id:'s3-h1', q:'Was hat Ørsted 1820 entdeckt?', opts:['Elektrischer Strom erzeugt ein Magnetfeld.','Ein Magnet erzeugt Strom.','Den Generator.','Den Kompass.'], a:0, explain:'Die Kompassnadel bewegt sich neben einem Draht mit Strom. Strom → Magnetfeld.'},
+ {t:'mc', id:'s3-h1', q:'Was hat Ørsted 1820 entdeckt?', opts:['Elektrischer Strom erzeugt ein Magnetfeld.','Ein Magnet erzeugt in jedem Draht einen Strom.','Den Generator, mit dem man Strom erzeugt.','Den Kompass, der immer nach Norden zeigt.'], a:0, explain:'Die Kompassnadel bewegt sich neben einem Draht mit Strom. Strom → Magnetfeld.'},
  {t:'mc', id:'s3-h2', q:'Welche Frage hatte Faraday?', opts:['Kann ein Magnetfeld auch Strom erzeugen?','Kann Strom ein Magnetfeld erzeugen?','Warum zeigt der Kompass nach Norden?'], a:0, explain:'Ørsted: Strom → Magnetfeld. Faraday wollte das Umgekehrte: Magnetfeld → Strom.'},
  {t:'mc', id:'s3-h3', q:'Faraday schließt den Stromkreis der ersten Spule. Was zeigt das Messgerät an der zweiten Spule?', opts:['Die Nadel zuckt kurz und geht zurück auf null.','Die Nadel zeigt die ganze Zeit einen Strom.','Die Nadel bewegt sich gar nicht.'], a:0,
    explain:'Nur beim Einschalten ändert sich das Magnetfeld. Danach ist es konstant – kein Strom mehr.'},
@@ -2156,11 +2217,11 @@ const S3 = [
  {t:'mc', id:'s3-b2', q:'Beim Hineinbewegen zeigt der Zeiger nach rechts (+). Wohin zeigt er beim Herausziehen?', opts:['Nach links (−).','Auch nach rechts (+).','Er bleibt bei 0.'], a:0, explain:'Andere Bewegungsrichtung → anderes Vorzeichen der Spannung.'},
  {t:'mc', id:'s3-b3', q:'Wie kannst du eine größere Spannung induzieren?', opts:['Den Magneten schneller bewegen.','Eine Spule mit mehr Windungen nehmen.','Einen stärkeren Magneten nehmen.','Den Magneten langsamer bewegen.','Den Magneten still in die Spule legen.'], a:[0,1,2],
    explain:'Schnellere Bewegung, mehr Windungen und ein stärkerer Magnet ergeben eine größere Spannung. (Teste Windungen in der Simulation!)'},
- {t:'mc', id:'s3-b4', q:'Man hält den Magneten fest und bewegt die Spule über den Magneten. Wird eine Spannung induziert?', opts:['Ja. Es kommt nur auf die relative Bewegung von Magnet und Spule an.','Nein. Nur der Magnet darf sich bewegen.','Nein. Die Spule muss immer stillstehen.'], a:0, explain:'Wichtig ist: Magnet und Spule bewegen sich relativ zueinander. Wer sich bewegt, ist egal.'},
+ {t:'mc', id:'s3-b4', q:'Man hält den Magneten fest und bewegt die Spule über den Magneten. Wird eine Spannung induziert?', opts:['Ja. Es kommt nur auf die relative Bewegung von Magnet und Spule an.','Nein. Nur der Magnet darf sich bewegen, sonst passiert nichts.','Nein. Die Spule muss immer stillstehen, sonst geht das Messgerät kaputt.'], a:0, explain:'Wichtig ist: Magnet und Spule bewegen sich relativ zueinander. Wer sich bewegt, ist egal.'},
  {t:'mc', id:'s3-b5', q:'Du drehst den Magneten um (N und S tauschen) und schiebst ihn wieder in die Spule. Was ändert sich?', opts:['Das Vorzeichen der Spannung.','Nichts.','Es gibt keine Spannung mehr.'], a:0, explain:'Probiere es in der Simulation: Mit umgedrehtem Magneten zeigt der Zeiger in die andere Richtung.'},
  {t:'heft', id:'s3-heft1', foto:'MS1', text:'Wenn sich ein Magnet und eine Spule relativ zueinander bewegen, dann wird eine Spannung induziert.<br>Das Vorzeichen der Spannung hängt von der Bewegungsrichtung ab.<br>Je schneller die Bewegung ist, desto größer ist die Spannung.', src:'Merksatz 1 von 3'},
  {t:'mc', id:'s3-b6', label:'Denkaufgabe', q:'Ein Stabmagnet wird <b>durch</b> eine Spule hindurchgeschoben (rein – durch – raus). Wie ändert sich die Anzeige des Spannungsmessgeräts?',
-   opts:['Zuerst schlägt der Zeiger in eine Richtung aus. In der Mitte geht er kurz auf null. Dann schlägt er in die andere Richtung aus.','Der Zeiger zeigt die ganze Zeit in dieselbe Richtung.','Der Zeiger bleibt die ganze Zeit bei null.','Der Zeiger schlägt nur in der Mitte der Spule aus.'], a:0,
+   opts:['Erst schlägt der Zeiger in eine Richtung aus, in der Mitte kurz auf null, dann in die andere Richtung.','Der Zeiger schlägt die ganze Zeit in dieselbe Richtung aus, am stärksten in der Mitte der Spule.','Der Zeiger bleibt die ganze Zeit bei null, weil sich der Magnet gleichmäßig bewegt.','Der Zeiger schlägt nur aus, wenn der Magnet genau in der Mitte der Spule ist.'], a:0,
    explain:'Beim Hineinbewegen wird das Feld in der Spule stärker (z. B. +). Ganz in der Mitte ändert es sich kurz nicht (0). Beim Herauskommen wird es schwächer (−). Teste es in der Simulation mit „langsam durch die Spule“!'},
 
  {t:'h2', text:'3.4 Drehung der Spule im Magnetfeld', id:'s3-d'},
@@ -2173,9 +2234,9 @@ const S3 = [
   <p>Eine Batterie liefert dagegen eine <b>Gleichspannung</b>: Das Vorzeichen bleibt immer gleich.</p></div>`},
  {t:'custom', render:simRotate},
  {t:'heft', id:'s3-heft2', foto:'MS2', text:'Wenn eine Spule in einem Magnetfeld gedreht wird, dann wird eine Wechselspannung induziert.', src:'Merksatz 2 von 3'},
- {t:'mc', id:'s3-d1', q:'Was ist eine Wechselspannung?', opts:['Eine Spannung, die immer wieder ihr Vorzeichen wechselt (+, −, +, −, …).','Eine Spannung, die immer gleich groß ist.','Eine Spannung, die nur positiv ist.'], a:0, explain:'Wechselspannung: abwechselnd positiv und negativ. Aus der Steckdose kommt Wechselspannung.'},
+ {t:'mc', id:'s3-d1', q:'Was ist eine Wechselspannung?', opts:['Eine Spannung, die immer wieder ihr Vorzeichen wechselt (+, −, +, −, …).','Eine Spannung, die immer gleich groß ist und sich nie ändert.','Eine Spannung, die nur positiv ist und langsam größer wird.'], a:0, explain:'Wechselspannung: abwechselnd positiv und negativ. Aus der Steckdose kommt Wechselspannung.'},
  {t:'mc', id:'s3-d2', q:'Welche Spannung liefert eine Batterie?', opts:['Gleichspannung','Wechselspannung','Gar keine Spannung'], a:0, explain:'Bei einer Batterie bleiben + und − immer gleich: Gleichspannung.'},
- {t:'mc', id:'s3-d3', q:'In der Simulation: Wann ist die Spannung U genau null?', opts:['Wenn die Anzahl der Feldlinien durch die Spule am größten oder am kleinsten ist.','Wenn die Anzahl der Feldlinien null ist.','Die Spannung ist nie null.'], a:0,
+ {t:'mc', id:'s3-d3', q:'In der Simulation: Wann ist die Spannung U genau null?', opts:['Wenn die Anzahl der Feldlinien durch die Spule am größten oder am kleinsten ist.','Wenn die Anzahl der Feldlinien durch die Spule gerade null ist.','Die Spannung ist nie null, weil sich die Spule immer dreht.'], a:0,
    explain:'Am Hochpunkt und Tiefpunkt ändert sich die Anzahl der Feldlinien für einen Moment nicht (der Graph ist waagerecht). Dann ist U = 0. Wenn die Spule „auf der Kante“ steht (0 Feldlinien), ändert sich die Anzahl am schnellsten – dort ist U am größten!'},
 
  {t:'h2', text:'3.5 Das Magnetfeld ändert sich – Induktion ohne Bewegung', id:'s3-m'},
@@ -2226,7 +2287,7 @@ const S3 = [
    explain:'Das Feld ist gleich stark. Aber ein Teil der Spule ist jetzt außerhalb des Feldes. Es gehen weniger Feldlinien durch die Spule → Spannung. Ob sich die Spule oder das Feld bewegt, ist egal.'},
  {t:'h3', text:'Bild C: Die Spule bewegt sich im Feld'},
  {t:'html', html:pair(fp('C1','vorher'), fp('C2','nachher'))},
- {t:'mc', id:'s3-f3', q:`Bild C: Die Spule bewegt sich innerhalb des Feldes. Vorher und nachher gehen ${nC1} Feldlinien durch die Spule. Wird eine Spannung induziert?`, opts:['Nein. Die Anzahl der Feldlinien in der Spule bleibt gleich.','Ja. Die Spule bewegt sich.','Ja, weil das Feld sehr stark ist.'], a:0,
+ {t:'mc', id:'s3-f3', q:`Bild C: Die Spule bewegt sich innerhalb des Feldes. Vorher und nachher gehen ${nC1} Feldlinien durch die Spule. Wird eine Spannung induziert?`, opts:['Nein. Die Anzahl der Feldlinien in der Spule bleibt gleich.','Ja. Die Spule bewegt sich, also wird immer induziert.','Ja, weil das Feld sehr stark ist und die Spule bewegt wird.'], a:0,
    explain:'Bewegung allein reicht nicht! Nur wenn sich die Anzahl der Feldlinien durch die Spule ändert, wird eine Spannung induziert.'},
  {t:'mc', id:'s3-f4', label:'Feldlinien-Bild 1', q:'Welches Bild zeigt: <b>Das Magnetfeld in der Spule nimmt zu</b>?', graphs:true, opts:[
    pairV(fieldPic({...FP.A2,cell:14,meter:false}), fieldPic({...FP.A1,cell:14,meter:false})),
@@ -2290,17 +2351,17 @@ const S3 = [
    'Das Netzgerät einschalten.','Das Netzgerät ausschalten.','Die Stromstärke am Drehknopf größer machen.','Die Stromstärke am Drehknopf kleiner machen.',
    'Die rechte Spule vom Eisenkern wegziehen.','Das Joch (oberes Eisenstück) abnehmen.','Einen konstanten Strom fließen lassen und nichts verändern.','Das Messgerät auf einen anderen Messbereich stellen.'], a:[0,1,2,3,4,5],
    explain:'Bei allen diesen Aktionen ändert sich das Magnetfeld in der rechten Spule. Bei konstantem Strom (ohne Änderung) gibt es keine Spannung.'},
- {t:'mc', id:'s3-A1a2', label:'A1 a', q:'Warum wird bei all diesen Möglichkeiten eine Spannung induziert? Die gemeinsame Erklärung:', opts:['Das Magnetfeld (die Anzahl der Feldlinien) in der rechten Spule ändert sich.','In der rechten Spule fließt ein konstanter Strom.','Die Spulen berühren sich.'], a:0,
+ {t:'mc', id:'s3-A1a2', label:'A1 a', q:'Warum wird bei all diesen Möglichkeiten eine Spannung induziert? Die gemeinsame Erklärung:', opts:['Das Magnetfeld (die Anzahl der Feldlinien) in der rechten Spule ändert sich.','In der rechten Spule fließt ein konstanter Strom aus der linken Spule.','Die beiden Spulen berühren sich über den Eisenkern.'], a:0,
    explain:'Immer derselbe Grund: Das Magnetfeld in der Spule ändert sich.'},
  {t:'mc', id:'s3-A1b', label:'A1 b', q:'Die linke Spule wird an eine <b>Wechselspannung</b> angeschlossen. Warum wird in der rechten Spule ebenfalls eine Wechselspannung induziert?', opts:[
-   'Der Strom in der linken Spule ändert sich ständig (Betrag und Richtung). Dadurch ändert sich auch das Magnetfeld in der rechten Spule ständig – mal stärker, mal schwächer, mal andere Richtung.',
-   'Der Strom fließt durch den Eisenkern direkt in die rechte Spule.',
-   'Weil die rechte Spule mehr Windungen hat.'], a:0,
+   'Der Strom links ändert ständig Betrag und Richtung. Dadurch ändert sich auch das Magnetfeld in der rechten Spule ständig.',
+   'Der Strom fließt durch den Eisenkern direkt von der linken in die rechte Spule und wieder zurück.',
+   'Weil die rechte Spule mehr Windungen hat und deshalb immer eine Spannung erzeugt.'], a:0,
    explain:'Wechselstrom → sich ständig änderndes Magnetfeld → ständig Induktion, mit wechselndem Vorzeichen. Das ist das Prinzip des Transformators!'},
  {t:'mc', id:'s3-A2', label:'A2', q:'Kann man auch <b>ohne Eisenkern</b> eine Spannung induzieren? Warum geht es mit Eisen besser?', opts:[
-   'Ja, es geht auch ohne Eisen. Mit Eisenkern ist das Magnetfeld aber viel stärker. Dann ändert sich auch mehr – die Spannung ist größer.',
-   'Nein, ohne Eisen geht es nicht, weil das Magnetfeld Eisen braucht.',
-   'Ja, und ohne Eisen ist die Spannung sogar größer.'], a:0,
+   'Ja, auch ohne Eisen. Mit Eisenkern ist das Feld aber viel stärker – die Spannung ist größer.',
+   'Nein, ohne Eisen geht es nicht, weil sich das Magnetfeld nur in Eisen ausbreiten kann.',
+   'Ja, und ohne Eisen ist die Spannung sogar größer, weil das Eisen bremst.'], a:0,
    explain:'Induktion braucht nur ein sich änderndes Magnetfeld. Eisen verstärkt das Feld (und leitet es in die zweite Spule). Darum ist die Spannung mit Eisen größer.'},
 
  {t:'h3', text:'Aufgabe A3: Eine Spule fällt durch ein Magnetfeld'},
@@ -2321,10 +2382,10 @@ const S3 = [
    uopt([[0,0],[2,0],[2,1],[3,1],[3,0],[5,0]])], a:0,
    explain:'1–2 s: Spannung (+). 2–3 s: keine Spannung. 3–4 s: Spannung mit umgekehrtem Vorzeichen (−).'},
  {t:'mc', id:'s3-A3c', label:'A3 c', q:'Die Spule bewegt sich jetzt <b>schneller</b> (20 cm/s). Wie ändert sich der Verlauf?', opts:[
-   'Die Spannung ist größer, und alles passiert schneller (die Zeiten sind halb so lang).',
-   'Die Spannung ist kleiner, und die Zeiten sind länger.',
-   'Nichts ändert sich.',
-   'Die Spannung ist jetzt auch zwischen 2 s und 3 s da.'], a:0,
+   'Die Spannung ist größer, und alles passiert schneller (halb so lange Zeiten).',
+   'Die Spannung ist kleiner, und alle Zeiten sind doppelt so lang.',
+   'Nichts ändert sich, weil der Magnet derselbe bleibt.',
+   'Die Spannung ist jetzt auch zwischen 2 s und 3 s da, aber kleiner als vorher.'], a:0,
    explain:'Schnellere Bewegung → schnellere Änderung → größere Spannung. Die Spule ist schneller durch das Feld, also sind die Zeiten kürzer.'},
  {t:'cloze', id:'s3-A3d', label:'A3 d', q:'Jetzt ist die Spule 20 cm hoch und das Magnetfeld nur 10 cm hoch. (Wieder 10 cm Abstand, v = 10 cm/s.) Ergänze.', noShuffle:true, lines:[
    '1 s – 2 s: Das Feld kommt in die Spule. Die Anzahl der Feldlinien {*nimmt zu|bleibt gleich}. → Spannung.',
@@ -2341,7 +2402,7 @@ const S3 = [
   <li><b>Eisenstab in einer Spule zwischen zwei Dauermagneten:</b> Die Spule hängt am Galvanometer.</li></ol></div>`},
  {t:'mc', id:'s3-B1a', label:'B1', q:'Aufbau a), b) und c): Wann zeigt das Galvanometer einen Strom?', opts:['Nur im Moment, in dem man die Batterie anschließt oder abklemmt.','Die ganze Zeit, solange die Batterie angeschlossen ist.','Nie, weil sich nichts bewegt.'], a:0,
    explain:'Nur beim Ein- und Ausschalten ändert sich das Magnetfeld der ersten Spule. Das ist „Induktion ohne Bewegung“.'},
- {t:'mc', id:'s3-B1b', label:'B1', q:'Warum funktioniert c) (Eisenring) besser als a) (Holz)?', opts:['Eisen macht das Magnetfeld stärker und führt es durch die zweite Spule.','Holz leitet den Strom besser.','Eisen ist schwerer.'], a:0,
+ {t:'mc', id:'s3-B1b', label:'B1', q:'Warum funktioniert c) (Eisenring) besser als a) (Holz)?', opts:['Eisen macht das Magnetfeld stärker und führt es durch die zweite Spule.','Holz leitet den Strom besser als Eisen zur zweiten Spule.','Eisen ist schwerer und drückt die Spulen fester zusammen.'], a:0,
    explain:'Wie bei A2: Eisen verstärkt das Feld. Die Änderung ist größer – der Ausschlag auch.'},
  {t:'mc', id:'s3-B1c', label:'B1', q:'Aufbau d): Wie kann Faraday hier eine Spannung induzieren?', opts:['Den Eisenstab (oder einen Magneten) bewegen bzw. wegnehmen.','Alles ruhig liegen lassen.','Die Spule mit Batterie anschließen und warten.'], a:0,
    explain:'Wenn man den Eisenstab bewegt oder einen Magneten wegnimmt, ändert sich das Magnetfeld in der Spule → Spannung.'},
@@ -2352,8 +2413,8 @@ const S3 = [
  {t:'match', id:'s3-v2', q:'Wörter: Was heißt das auf Deutsch?', reverse:true, pairs:[['das Spannungsmessgerät','voltmeter'],['der Stabmagnet','bar magnet'],['die Gleichspannung','direct voltage'],['relativ zueinander','relative to each other'],['die Feldlinie','field line'],['das Kraftwerk','power station']]},
  {t:'cloze', id:'s3-t1', q:'Der wichtigste Satz – ergänze.', lines:['Eine Spannung wird induziert, wenn sich das {*Magnetfeld|Material|Messgerät} in der Spule {*ändert|nicht ändert}.','Ist das Feld {*konstant|stark}, dann gibt es keine Induktionsspannung.']},
  {t:'mc', id:'s3-t2', q:'Ein Magnet liegt neben einer Spule. Dann bewegt sich die Spule weg vom Magneten. Was passiert?', opts:['Es wird eine Spannung induziert, weil das Feld in der Spule schwächer wird.','Nichts, weil sich der Magnet nicht bewegt.','Es wird eine Spannung induziert, weil der Magnet stark ist.'], a:0, explain:'Relative Bewegung → Feld in der Spule ändert sich → Spannung.'},
- {t:'mc', id:'s3-t3', q:'Warum liefert ein Generator im Kraftwerk eine Wechselspannung?', opts:['Weil sich Magnet und Spule drehen. Das Feld in der Spule ändert ständig seine Stärke und Richtung.','Weil das Kraftwerk Batterien benutzt.','Weil der Strom im Kabel hin und her fließen muss.'], a:0, explain:'Drehung → ständige Änderung mit wechselnder Richtung → Wechselspannung.'},
- {t:'mc', id:'s3-t4', q:'Handy-Ladegerät ohne Kabel: In der Ladestation ist eine Spule mit Wechselstrom. Im Handy ist eine zweite Spule. Warum funktioniert das?', opts:['Der Wechselstrom erzeugt ein sich ständig änderndes Magnetfeld. Dieses induziert im Handy eine Spannung.','Der Strom springt durch die Luft ins Handy.','Das Handy ist magnetisch.'], a:0, explain:'Wie bei A1 b: Wechselstrom → sich änderndes Magnetfeld → Induktion in der zweiten Spule.'},
+ {t:'mc', id:'s3-t3', q:'Warum liefert ein Generator im Kraftwerk eine Wechselspannung?', opts:['Magnet und Spule drehen sich. Das Feld in der Spule ändert ständig Stärke und Richtung.','Weil das Kraftwerk große Batterien benutzt, die man ständig umpolt.','Weil der Strom im Kabel hin und her fließen muss, sonst wird es zu heiß.'], a:0, explain:'Drehung → ständige Änderung mit wechselnder Richtung → Wechselspannung.'},
+ {t:'mc', id:'s3-t4', q:'Handy-Ladegerät ohne Kabel: In der Ladestation ist eine Spule mit Wechselstrom. Im Handy ist eine zweite Spule. Warum funktioniert das?', opts:['Wechselstrom erzeugt ein ständig änderndes Magnetfeld. Es induziert im Handy eine Spannung.','Der Strom springt als kleiner, unsichtbarer Funke durch die Luft direkt ins Handy.','Das Handy ist magnetisch und zieht die Elektronen aus der Ladeschale an.'], a:0, explain:'Wie bei A1 b: Wechselstrom → sich änderndes Magnetfeld → Induktion in der zweiten Spule.'},
  {t:'mc', id:'s3-t5', q:'Welcher B(t)-Graph induziert <b>keine</b> Spannung?', graphs:true, opts:[
    graph({x:[0,4,1],y:[0,4,1],xl:'t',yl:'B',w:220,h:150,ml:30,pts:[[0,3],[4,3]],noXnum:true,noYnum:true}),
    graph({x:[0,4,1],y:[0,4,1],xl:'t',yl:'B',w:220,h:150,ml:30,pts:[[0,0.5],[4,3.5]],noXnum:true,noYnum:true}),
@@ -2484,7 +2545,7 @@ function buildTraining(){
     $('#tNameMsg').textContent='';
     if(e.target.checked) awardStar('t-1', $('#tStage'));
   });
-  const needStar=()=>{ if(!STATE.solved['t-1']){ toast('Hol dir zuerst den Stern in Schritt 1.'); return false; } return true; };
+  const needStar=()=>{ if(!STATE.solved['t-1'] && !LK.on()){ toast('Hol dir zuerst den Stern in Schritt 1.'); return false; } return true; };
   $('#tSaveFile').onclick=()=>{ if(needStar()) saveFile(); };
   if(canShare) $('#tShare').onclick=()=>{ if(needStar()) shareFile(); };
   $('#tCopy').onclick=()=>{ if(needStar()) copyCode($('#tCode')); };
