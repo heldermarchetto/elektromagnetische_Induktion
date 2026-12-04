@@ -2951,7 +2951,7 @@ body.tk-lock{overflow:hidden}
 /* 🎫 Ticket-Fragen aus den Aufgaben dieser Seite (Auswahl- und Zahlenaufgaben ohne Bild) */
 window.ticketAuto = function (lists, B) {
   const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-  const bad = b => b.fig || b.svg || b.img || /<img|<svg|<canvas/i.test(String(b.q || '') + (b.opts || []).join(' ')) || /\b(Bild|Graph|Graphen|Diagramm|Skizze|Simulation|oben|unten|links im|rechts im|Tabelle)\b/.test(strip(b.q));
+  const bad = b => b.fig || b.svg || b.img || /<img|<svg|<canvas/i.test(String(b.q || '') + (b.opts || []).join(' ')) || /\b(Bild|Graph|Graphen|Diagramm|Skizze|Simulation|oben|unten|links im|rechts im|Tabelle|Video|Film|beobachtest)\b/i.test(strip(b.q));
   const H = typeof HINTS !== 'undefined' ? HINTS : {};
   const add = (b, grp) => {
     if (!b.id || bad(b)) return;
